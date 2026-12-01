@@ -1,0 +1,26 @@
+<%- include('partials/top', { title: product.name + ' — AROMA', active: 'catalog' }) %>
+
+  <main>
+    <a href="/catalog" class="back-link">&larr; Назад в каталог</a>
+
+    <div class="product-page">
+      <div class="product-photo <%= product.cls %>"><svg><use href="#bottle"/></svg></div>
+
+      <div class="product-info">
+        <h1><%= product.name %></h1>
+        <p class="kind"><%= product.category === 'men' ? 'Мужской аромат' : 'Женский аромат' %></p>
+        <p class="product-price"><%= product.price.toLocaleString('ru-RU') %> руб.</p>
+
+        <h3>Характеристики:</h3>
+        <ul class="product-specs">
+          <li><strong>Страна-производитель:</strong> <%= product.country %></li>
+          <li><strong>Год выпуска:</strong> <%= product.year %></li>
+          <li><strong>Модель:</strong> <%= product.model %></li>
+        </ul>
+
+        <button type="button" class="btn btn-fill btn-big" id="addToCartBtn" data-product-id="<%= product.id %>">В корзину</button>
+      </div>
+    </div>
+  </main>
+
+<%- include('partials/bottom') %>
