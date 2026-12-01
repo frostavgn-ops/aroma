@@ -3,11 +3,13 @@
   <main>
     <h1 class="page-title">Каталог</h1>
 
+    <!-- Фильтры и сортировка -->
     <div class="filters">
-      <strong>Фильтры:</strong>
+      <strong>Категория:</strong>
       <button class="btn on" data-filter="all">Все</button>
-      <button class="btn" data-filter="m">Мужские</button>
-      <button class="btn" data-filter="w">Женские</button>
+      <button class="btn" data-filter="men">Мужские</button>
+      <button class="btn" data-filter="women">Женские</button>
+
       <div class="price-box">
         Цена: от <input type="number" id="priceFrom" placeholder="0">
         до <input type="number" id="priceTo" placeholder="10000">
@@ -15,13 +17,20 @@
       </div>
     </div>
 
-    <div class="cards" id="catalogCards">
-      <% products.forEach(p => { %>
-        <%- include('partials/card', { p }) %>
-      <% }) %>
+    <div class="sort-row">
+      <label for="sortProducts"><strong>Сортировка:</strong></label>
+      <select id="sortProducts">
+        <option value="newest">Сначала новые (по умолчанию)</option>
+        <option value="price_asc">По цене: сначала дешёвые</option>
+        <option value="price_desc">По цене: сначала дорогие</option>
+        <option value="year">По году производства</option>
+        <option value="name">По наименованию (А–Я)</option>
+      </select>
     </div>
 
-    <div class="pagination"><span>&lsaquo;</span><span class="on">1</span><span>2</span><span>3</span><span>&rsaquo;</span></div>
+    <!-- Карточки добавляются сюда скриптом app.js -->
+    <div class="cards" id="catalogCards"></div>
+    <p class="empty-note" id="catalogEmpty" hidden>По вашему запросу товаров не найдено.</p>
   </main>
 
 <%- include('partials/bottom') %>

@@ -108,3 +108,25 @@ footer { background: var(--gray); margin-top: 50px; padding: 20px; }
 .modal-content.wide { width: 400px; max-height: 90vh; overflow-y: auto; }
 .checkbox-group label { display: flex; align-items: center; gap: 8px; }
 .checkbox-group input { width: auto; }
+/* ---------- Каталог: сортировка и карточка-ссылка ---------- */
+.sort-row { display: flex; align-items: center; gap: 10px; margin-bottom: 25px; }
+.sort-row select { padding: 8px 10px; border: 1px solid #bbb; border-radius: 6px; font-size: 14px; }
+a.card { display: block; color: inherit; text-decoration: none; transition: box-shadow .2s; }
+a.card:hover { box-shadow: 0 4px 14px rgba(35, 42, 124, .25); }
+.empty-note { text-align: center; color: #777; margin-top: 30px; }
+[hidden] { display: none !important; }
+
+/* ---------- Страница товара ---------- */
+.back-link { color: var(--main); text-decoration: none; font-size: 14px; }
+.product-page { display: flex; gap: 40px; margin-top: 20px; }
+.product-photo { width: 360px; height: 380px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.product-photo svg { width: 170px; height: 265px; }
+.product-info h1 { font-size: 32px; color: var(--main); }
+.product-price { font-size: 26px; font-weight: bold; margin: 12px 0 18px; }
+.product-info h3 { font-size: 18px; }
+.product-specs { list-style: none; margin: 8px 0 24px; }
+.product-specs li { padding: 6px 0; border-bottom: 1px solid #e3e3ea; }
+.btn-big { padding: 12px 32px; font-size: 16px; }
+
+/* ---------- Всплывающее сообщение ---------- */
+.toast { position: fixed; right: 20px; bottom: 20px; padding: 12px 18px; border-radius: 8px; color: #fff; background: #2e7d32; font-size: 14px; z-index: 200; }

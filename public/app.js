@@ -1,6 +1,6 @@
 document.addEventListener('DOMContentLoaded', function () {
 
-  // ---------- 1. Модальные окна ----------
+  // ---------- 1. Модальные окна (вход и регистрация) ----------
   const loginModal = document.getElementById('loginModal');
   const registerModal = document.getElementById('registerModal');
   function openModal(m) { m.style.display = 'flex'; }
@@ -37,36 +37,78 @@ document.addEventListener('DOMContentLoaded', function () {
   dots.forEach(function (d, n) { d.addEventListener('click', function () { showSlide(n); }); });
   if (slides.length) setInterval(function () { showSlide(current + 1); }, 5000);
 
-  // ---------- 3. Фильтры каталога ----------
-  const cards = document.querySelectorAll('#catalogCards .card');
-  if (cards.length) {
-    let gender = 'all';
-    function applyFilters() {
+  // ---------- 3. Каталог: загрузка, фильтр, сортировка ----------
+  const catalogCards = document.getElementById('catalogCards');
+  if (catalogCards) {
+    const sortSelect = document.getElementById('sortProducts');
+    const emptyNote = document.getElementById('catalogEmpty');
+    let allProducts = [];      // товары в наличии, пришедшие с сервера
+    let category = 'all';
+
+    function cardHtml(p) {
+      return '' +
+        '<a href="/product/' + p.id + '" class="card">' +
+          '<div class="photo ' + p.cls + '"><svg><use href="#bottle"/></svg></div>' +
+          '<h4>' + p.name + '</h4>' +
+          '<div class="kind">' + (p.category === 'men' ? 'Мужской аромат' : 'Женский аромат') + '</div>' +
+          '<div class="price">' + p.price.toLocaleString('ru-RU') + ' руб.</div>' +
+        '</a>';
+    }
+
+    function renderProducts() {
       const from = Number(document.getElementById('priceFrom').value) || 0;
       const to = Number(document.getElementById('priceTo').value) || Infinity;
-      cards.forEach(function (c) {
-        const price = Number(c.dataset.price);
-        const ok = (gender === 'all' || c.dataset.gender === gender) && price >= from && price <= to;
-        c.style.display = ok ? '' : 'none';
+
+      // Фильтры: категория и цена
+      let list = allProducts.filter(function (p) {
+        return (category === 'all' || p.category === category) && p.price >= from && p.price <= to;
       });
+
+      // Сортировка
+      const sortBy = sortSelect.value;
+      if (sortBy === 'newest')     list.sort(function (a, b) { return new Date(b.addedDate) - new Date(a.addedDate); });
+      if (sortBy === 'price_asc')  list.sort(function (a, b) { return a.price - b.price; });
+      if (sortBy === 'price_desc') list.sort(function (a, b) { return b.price - a.price; });
+      if (sortBy === 'year')       list.sort(function (a, b) { return b.year - a.year; });
+      if (sortBy === 'name')       list.sort(function (a, b) { return a.name.localeCompare(b.name); });
+
+      catalogCards.innerHTML = list.map(cardHtml).join('');
+      emptyNote.hidden = list.length > 0;
     }
+
+    fetch('/api/products')
+      .then(function (r) { return r.json(); })
+      .then(function (data) { allProducts = data; renderProducts(); });
+
     document.querySelectorAll('[data-filter]').forEach(function (b) {
       b.addEventListener('click', function () {
-        gender = b.dataset.filter;
+        category = b.dataset.filter;
         document.querySelectorAll('[data-filter]').forEach(function (x) { x.classList.remove('on'); });
         b.classList.add('on');
-        applyFilters();
+        renderProducts();
       });
     });
-    document.getElementById('applyPrice').addEventListener('click', applyFilters);
+    sortSelect.addEventListener('change', renderProducts);
+    document.getElementById('applyPrice').addEventListener('click', renderProducts);
   }
 
-  // ---------- 4. Формы регистрации и авторизации ----------
+  // ---------- 4. Страница товара: кнопка «В корзину» ----------
+  const addToCartBtn = document.getElementById('addToCartBtn');
+  if (addToCartBtn) {
+    addToCartBtn.addEventListener('click', function () {
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.textContent = 'Товар добавлен в корзину';
+      document.body.appendChild(toast);
+      setTimeout(function () { toast.remove(); }, 2500);
+    });
+  }
+
+  // ---------- 5. Регистрация и авторизация ----------
   const RE_NAME  = /^[А-Яа-яЁё\s-]+$/;
   const RE_LOGIN = /^[A-Za-z0-9-]+$/;
   const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-  // Собирает значения полей формы в объект (пароли не обрезаем)
   function getData(form) {
     const data = {};
     new FormData(form).forEach(function (value, key) {
@@ -76,7 +118,6 @@ document.addEventListener('DOMContentLoaded', function () {
     return data;
   }
 
-  // Выводит ошибки под полями: <span data-for="имя_поля">
   function showErrors(form, errors) {
     form.querySelectorAll('.error-msg').forEach(function (s) { s.textContent = ''; });
     Object.keys(errors).forEach(function (field) {
@@ -110,7 +151,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (registerForm) {
     const regOk = document.getElementById('regSuccess');
     registerForm.addEventListener('submit', function (e) {
-      e.preventDefault();                       // страница не перезагружается
+      e.preventDefault();
       regOk.style.display = 'none';
       const data = getData(registerForm);
       const errors = validateRegister(data);
@@ -123,7 +164,7 @@ document.addEventListener('DOMContentLoaded', function () {
           regOk.style.display = 'block';
           registerForm.reset();
         } else {
-          showErrors(registerForm, res.errors || {});   // ошибки сервера (занятый логин и т.д.)
+          showErrors(registerForm, res.errors || {});
         }
       }).catch(function () {
         showErrors(registerForm, { rules: 'Нет связи с сервером.' });
