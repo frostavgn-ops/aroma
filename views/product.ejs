@@ -10,6 +10,7 @@
         <h1><%= product.name %></h1>
         <p class="kind"><%= product.category === 'men' ? 'Мужской аромат' : 'Женский аромат' %></p>
         <p class="product-price"><%= product.price.toLocaleString('ru-RU') %> руб.</p>
+        <p class="product-stock">В наличии: <%= product.stock %> шт.</p>
 
         <h3>Характеристики:</h3>
         <ul class="product-specs">

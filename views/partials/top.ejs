@@ -29,8 +29,13 @@
       <li><a href="/contacts" class="<%= active === 'contacts' ? 'active' : '' %>">Контакты</a></li>
     </ul>
     <div class="auth-buttons">
-      <a href="#" class="cart-link">Корзина</a>
-      <button class="btn open-login-btn">Войти</button>
-      <button class="btn btn-fill open-register-btn">Регистрация</button>
+      <a href="/cart" class="cart-link">Корзина <span class="badge" id="cartBadge"><%= cartCount %></span></a>
+      <% if (user) { %>
+        <span class="user-name">Привет, <%= user.login %></span>
+        <button class="btn" id="logoutBtn">Выйти</button>
+      <% } else { %>
+        <button class="btn open-login-btn">Войти</button>
+        <button class="btn btn-fill open-register-btn">Регистрация</button>
+      <% } %>
     </div>
   </header>
