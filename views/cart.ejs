@@ -1,0 +1,48 @@
+<%- include('partials/top', { title: 'Корзина — AROMA', active: '' }) %>
+
+  <main>
+    <h1 class="page-title">Корзина</h1>
+
+    <div class="cart-message" id="cartMessage" hidden></div>
+
+    <div class="cart-layout" id="cartPage">
+      <section class="cart-items" id="cartItems"></section>
+
+      <aside class="cart-summary">
+        <h3>Ваш заказ</h3>
+        <div class="summary-row"><span>Товаров:</span><strong id="cartTotalCount">0</strong></div>
+        <div class="summary-row summary-total"><span>Итого:</span><strong id="cartTotalSum">0 руб.</strong></div>
+
+        <div class="checkout-box">
+          <h4>Оформление заказа</h4>
+          <% if (user) { %>
+            <form id="checkoutForm" novalidate>
+              <p class="checkout-user">Вы вошли как <strong><%= user.login %></strong></p>
+              <div class="form-group">
+                <label for="checkoutPassword">Пароль для подтверждения:</label>
+                <input type="password" id="checkoutPassword" placeholder="Введите свой пароль">
+              </div>
+              <button type="submit" class="btn btn-fill" id="checkoutSubmit" style="width:100%">Сформировать заказ</button>
+              <div class="error-msg checkout-error" id="checkoutError"></div>
+            </form>
+          <% } else { %>
+            <p>Чтобы оформить заказ, войдите в аккаунт.</p>
+            <button type="button" class="btn btn-fill open-login-btn">Войти</button>
+          <% } %>
+        </div>
+      </aside>
+    </div>
+
+    <div class="order-success" id="orderSuccess" hidden>
+      <h3>Заказ оформлен</h3>
+      <p id="orderSuccessText"></p>
+      <a href="/catalog" class="btn btn-fill">Вернуться в каталог</a>
+    </div>
+
+    <div class="cart-empty" id="cartEmpty" hidden>
+      <p>Ваша корзина пуста.</p>
+      <a href="/catalog" class="btn btn-fill">Перейти в каталог</a>
+    </div>
+  </main>
+
+<%- include('partials/bottom') %>
