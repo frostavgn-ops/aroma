@@ -21,6 +21,7 @@ const productsDB = [
 
 const users = [];
 const orders = [];
+let nextOrderId = 1;
 
 // Только товары в наличии, от новых к старым
 function inStockNewestFirst() {
@@ -112,7 +113,7 @@ app.post('/api/login', (req, res) => {
   if (!user || hashPassword(String(password || ''), user.salt) !== user.hash) {
     return res.status(400).json({ success: false, message: 'Неверный логин или пароль.' });
   }
-  req.session.user = { login: user.login };      // запоминаем пользователя в сессии
+  req.session.user = { login: user.login, email: user.email };   // запоминаем пользователя в сессии
   res.json({ success: true, message: 'Успешная авторизация!', user: req.session.user });
 });
 
@@ -217,16 +218,68 @@ app.post('/api/checkout', (req, res) => {
   });
 
   const order = {
-    number: 1001 + orders.length,
+    id: nextOrderId,
+    number: 1000 + nextOrderId,
     login: user.login,
-    items: cart.items,
+    items: cart.items.map(i => ({ id: i.id, name: i.name, price: i.price, quantity: i.quantity, sum: i.sum })),
     total: cart.total,
+    status: 'Новый',
     createdAt: new Date().toISOString()
   };
+  nextOrderId++;
   orders.push(order);
   req.session.cart = {};
 
   res.json({ success: true, message: `Заказ №${order.number} успешно сформирован!`, order, cart: buildCart(req.session) });
+});
+
+// ================= Личный кабинет: заказы пользователя =================
+app.get('/account', (req, res) => res.render('account'));
+
+app.get('/api/orders', (req, res) => {
+  if (!req.session.user) {
+    return res.status(401).json({ success: false, message: 'Требуется авторизация.' });
+  }
+  // Заказы пользователя, от новых к старым
+  const list = orders
+    .filter(o => o.login === req.session.user.login)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || b.id - a.id);
+  res.json({ success: true, orders: list });
+});
+
+// Подтверждение получения заказа (статус «Выполнен»)
+app.post('/api/orders/:id/complete', (req, res) => {
+  if (!req.session.user) {
+    return res.status(401).json({ success: false, message: 'Требуется авторизация.' });
+  }
+  const order = orders.find(o => o.id === Number(req.params.id) && o.login === req.session.user.login);
+  if (!order) return res.status(404).json({ success: false, message: 'Заказ не найден.' });
+  if (order.status !== 'Новый') return res.status(400).json({ success: false, message: 'Заказ уже выполнен.' });
+
+  order.status = 'Выполнен';
+  res.json({ success: true, message: `Заказ №${order.number} отмечен как выполненный.`, order });
+});
+
+// Удалять можно только новые заказы
+app.post('/api/orders/:id/delete', (req, res) => {
+  if (!req.session.user) {
+    return res.status(401).json({ success: false, message: 'Требуется авторизация.' });
+  }
+  const index = orders.findIndex(o => o.id === Number(req.params.id) && o.login === req.session.user.login);
+  if (index === -1) return res.status(404).json({ success: false, message: 'Заказ не найден.' });
+
+  const order = orders[index];
+  if (order.status !== 'Новый') {
+    return res.status(400).json({ success: false, message: 'Удалить можно только новый заказ.' });
+  }
+
+  // Возвращаем товары на склад
+  order.items.forEach(item => {
+    const product = productsDB.find(p => p.id === item.id);
+    if (product) product.stock += item.quantity;
+  });
+  orders.splice(index, 1);
+  res.json({ success: true, message: `Заказ №${order.number} удалён.` });
 });
 
 app.listen(PORT, () => console.log(`Сервер запущен: http://localhost:${PORT}`));
