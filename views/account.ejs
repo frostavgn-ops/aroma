@@ -1,0 +1,40 @@
+<%- include('partials/top', { title: 'Личный кабинет — AROMA', active: '' }) %>
+
+  <main id="accountPage">
+    <h1 class="page-title">Личный кабинет</h1>
+
+    <div class="cart-message" id="accountMessage" hidden></div>
+
+    <% if (!user) { %>
+      <!-- Гость: предлагаем войти -->
+      <div class="account-guest">
+        <p>Войдите в аккаунт, чтобы посмотреть свои заказы.</p>
+        <button type="button" class="btn btn-fill open-login-btn">Войти</button>
+      </div>
+    <% } else { %>
+      <!-- Профиль -->
+      <div class="profile-card">
+        <div class="profile-avatar"><%= user.login.charAt(0).toUpperCase() %></div>
+        <div class="profile-info">
+          <h3><%= user.login %></h3>
+          <p><%= user.email || '—' %></p>
+        </div>
+        <div class="profile-stats">
+          <strong id="profileOrdersCount">0</strong>
+          <span>заказов</span>
+        </div>
+      </div>
+
+      <!-- Заказы -->
+      <section class="account-orders">
+        <h3>Мои заказы</h3>
+        <div class="orders-list" id="ordersList"></div>
+        <div class="account-empty" id="ordersEmpty" hidden>
+          <p>У вас пока нет заказов.</p>
+          <a href="/catalog" class="btn btn-fill">Перейти в каталог</a>
+        </div>
+      </section>
+    <% } %>
+  </main>
+
+<%- include('partials/bottom') %>

@@ -31,7 +31,7 @@
     <div class="auth-buttons">
       <a href="/cart" class="cart-link">Корзина <span class="badge" id="cartBadge"><%= cartCount %></span></a>
       <% if (user) { %>
-        <span class="user-name">Привет, <%= user.login %></span>
+                <a href="/account" class="account-link">Личный кабинет (<%= user.login %>)</a>
         <button class="btn" id="logoutBtn">Выйти</button>
       <% } else { %>
         <button class="btn open-login-btn">Войти</button>

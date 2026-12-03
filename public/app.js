@@ -335,4 +335,77 @@ document.addEventListener('DOMContentLoaded', function () {
     // Начальная загрузка корзины
     apiRequest('/api/cart').then(function (r) { renderCart(r.data.cart); });
   }
+  
+  // ---------- 7. Личный кабинет ----------
+  const accountPage = document.getElementById('accountPage');
+
+  function formatOrderDate(iso) {
+    return new Date(iso).toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+  }
+
+  function renderOrderCard(order) {
+    const itemsCount = order.items.reduce(function (sum, i) { return sum + i.quantity; }, 0);
+    const itemsList = order.items.map(function (i) {
+      return '<li><span>' + i.name + '</span><span>' + i.quantity + ' шт.</span></li>';
+    }).join('');
+    const isNew = order.status === 'Новый';
+    const actions = isNew
+      ? '<button type="button" class="btn btn-small" data-action="complete">Подтвердить получение</button>' +
+        '<button type="button" class="btn btn-small btn-danger" data-action="delete">Удалить заказ</button>'
+      : '<span class="order-done-note">Заказ получен</span>';
+
+    return '' +
+      '<article class="order-card" data-id="' + order.id + '">' +
+        '<div class="order-head">' +
+          '<div><h3>Заказ №' + order.number + '</h3><span class="order-date">' + formatOrderDate(order.createdAt) + '</span></div>' +
+          '<span class="order-status ' + (isNew ? 'status-new' : 'status-done') + '">' + order.status + '</span>' +
+        '</div>' +
+        '<p class="order-count">Количество товаров: <strong>' + itemsCount + '</strong></p>' +
+        '<ul class="order-items">' + itemsList + '</ul>' +
+        '<div class="order-foot">' +
+          '<span class="order-total">' + order.total + ' руб.</span>' +
+          '<div class="order-actions">' + actions + '</div>' +
+        '</div>' +
+      '</article>';
+  }
+
+  function loadOrders() {
+    return apiRequest('/api/orders').then(function (r) {
+      if (!r.ok) return;
+      const orders = r.data.orders || [];
+      document.getElementById('profileOrdersCount').textContent = orders.length;
+      document.getElementById('ordersList').innerHTML = orders.map(renderOrderCard).join('');
+      document.getElementById('ordersEmpty').hidden = orders.length > 0;
+    });
+  }
+
+  if (accountPage && document.getElementById('ordersList')) {
+    function showAccountMessage(text, type) {
+      const el = document.getElementById('accountMessage');
+      el.textContent = text;
+      el.className = 'cart-message cart-message-' + type;
+      el.hidden = false;
+    }
+
+    // Кнопки «Подтвердить получение» и «Удалить заказ»
+    document.getElementById('ordersList').addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const orderId = Number(btn.closest('.order-card').dataset.id);
+      const url = '/api/orders/' + orderId + '/' + (btn.dataset.action === 'delete' ? 'delete' : 'complete');
+
+      btn.disabled = true;
+      apiRequest(url, {}).then(function (r) {
+        if (r.data.message) showAccountMessage(r.data.message, r.ok ? 'success' : 'error');
+        loadOrders();                                   // список обновляется без перезагрузки
+      }).catch(function () {
+        btn.disabled = false;
+        showAccountMessage('Не удалось выполнить действие. Попробуйте ещё раз.', 'error');
+      });
+    });
+
+    loadOrders();
+  }
 });
