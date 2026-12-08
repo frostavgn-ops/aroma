@@ -8,7 +8,16 @@ app.set('view engine', 'ejs');
 app.use(express.static('public'));
 app.use(express.json());
 
-// ================= Товары =================
+// ================= Данные =================
+const ORDER_STATUS = { new: 'Новый', confirmed: 'Подтвержден', cancelled: 'Отменен' };
+const PRODUCT_COLORS = ['c1', 'c2', 'c3', 'c4', 'c5', 'c6'];   // цвета флакона (классы в style.css)
+
+const categoriesDB = [
+  { id: 1, code: 'men',   name: 'Мужские' },
+  { id: 2, code: 'women', name: 'Женские' }
+];
+let categorySequence = 2;
+
 // stock — количество товара на складе (0 — нет в наличии)
 const productsDB = [
   { id: 1, name: 'Blue Night',    category: 'men',   price: 4900, cls: 'c1', stock: 5, addedDate: '2026-10-25', year: 2025, country: 'Франция',  model: 'Парфюмерная вода, 50 мл' },
@@ -18,16 +27,24 @@ const productsDB = [
   { id: 5, name: 'Ocean Breeze',  category: 'men',   price: 4200, cls: 'c5', stock: 6, addedDate: '2026-08-10', year: 2025, country: 'Испания',  model: 'Туалетная вода, 100 мл' },
   { id: 6, name: 'Sweet Vanilla', category: 'women', price: 4700, cls: 'c6', stock: 0, addedDate: '2026-10-28', year: 2024, country: 'Германия', model: 'Парфюмерная вода, 30 мл' }
 ];
+let productSequence = 6;
 
 const users = [];
 const orders = [];
 let nextOrderId = 1;
 
+// Товар + название его категории (для шаблонов и каталога)
+function serializeProduct(p) {
+  const category = categoriesDB.find(c => c.code === p.category);
+  return { ...p, categoryName: category ? category.name : '—' };
+}
+
 // Только товары в наличии, от новых к старым
 function inStockNewestFirst() {
   return productsDB
     .filter(p => p.stock > 0)
-    .sort((a, b) => new Date(b.addedDate) - new Date(a.addedDate));
+    .sort((a, b) => new Date(b.addedDate) - new Date(a.addedDate) || b.id - a.id)
+    .map(serializeProduct);
 }
 
 // ================= Сессии (на cookie) =================
@@ -63,16 +80,19 @@ app.get('/', (req, res) => res.render('index', { products: inStockNewestFirst().
 app.get('/catalog', (req, res) => res.render('catalog'));
 app.get('/contacts', (req, res) => res.render('contacts'));
 app.get('/cart', (req, res) => res.render('cart'));
+app.get('/account', (req, res) => res.render('account'));
+app.get('/admin', (req, res) => res.render('admin'));
 
 app.get('/product/:id', (req, res) => {
   const product = productsDB.find(p => p.id === Number(req.params.id));
   if (!product || product.stock <= 0) {
     return res.status(404).send('Товар не найден или отсутствует в наличии');
   }
-  res.render('product', { product });
+  res.render('product', { product: serializeProduct(product) });
 });
 
 app.get('/api/products', (req, res) => res.json(inStockNewestFirst()));
+app.get('/api/categories', (req, res) => res.json(categoriesDB));
 
 // ================= Регистрация и вход =================
 const RE_NAME  = /^[А-Яа-яЁё\s-]+$/;
@@ -82,6 +102,14 @@ const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function hashPassword(password, salt) {
   return crypto.scryptSync(password, salt, 32).toString('hex');
 }
+
+// Учётная запись администратора создаётся при запуске сервера
+const adminSalt = crypto.randomBytes(16).toString('hex');
+users.push({
+  name: 'Администратор', surname: 'Магазина', patronymic: '',
+  login: 'admin', email: 'admin@aroma.ru', role: 'admin',
+  salt: adminSalt, hash: hashPassword('admin123', adminSalt)
+});
 
 app.post('/api/register', (req, res) => {
   const { name, surname, patronymic, login, email, password, password_repeat, rules } = req.body || {};
@@ -102,7 +130,10 @@ app.post('/api/register', (req, res) => {
   if (Object.keys(errors).length > 0) return res.status(400).json({ success: false, errors });
 
   const salt = crypto.randomBytes(16).toString('hex');
-  users.push({ name, surname, patronymic: patronymic || '', login, email, salt, hash: hashPassword(password, salt) });
+  users.push({
+    name, surname, patronymic: patronymic || '', login, email, role: 'user',
+    salt, hash: hashPassword(password, salt)
+  });
   res.json({ success: true, message: 'Регистрация прошла успешно!' });
 });
 
@@ -113,7 +144,7 @@ app.post('/api/login', (req, res) => {
   if (!user || hashPassword(String(password || ''), user.salt) !== user.hash) {
     return res.status(400).json({ success: false, message: 'Неверный логин или пароль.' });
   }
-  req.session.user = { login: user.login, email: user.email };   // запоминаем пользователя в сессии
+  req.session.user = { login: user.login, email: user.email, role: user.role };   // запоминаем пользователя в сессии
   res.json({ success: true, message: 'Успешная авторизация!', user: req.session.user });
 });
 
@@ -221,9 +252,10 @@ app.post('/api/checkout', (req, res) => {
     id: nextOrderId,
     number: 1000 + nextOrderId,
     login: user.login,
+    customer: [user.surname, user.name, user.patronymic].filter(Boolean).join(' '),   // ФИО заказчика
     items: cart.items.map(i => ({ id: i.id, name: i.name, price: i.price, quantity: i.quantity, sum: i.sum })),
     total: cart.total,
-    status: 'Новый',
+    status: ORDER_STATUS.new,                                                        // по умолчанию «Новый»
     createdAt: new Date().toISOString()
   };
   nextOrderId++;
@@ -234,30 +266,15 @@ app.post('/api/checkout', (req, res) => {
 });
 
 // ================= Личный кабинет: заказы пользователя =================
-app.get('/account', (req, res) => res.render('account'));
-
 app.get('/api/orders', (req, res) => {
   if (!req.session.user) {
     return res.status(401).json({ success: false, message: 'Требуется авторизация.' });
   }
-  // Заказы пользователя, от новых к старым
+  // Заказы пользователя, от новых к старым (в них есть и причина отказа)
   const list = orders
     .filter(o => o.login === req.session.user.login)
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || b.id - a.id);
   res.json({ success: true, orders: list });
-});
-
-// Подтверждение получения заказа (статус «Выполнен»)
-app.post('/api/orders/:id/complete', (req, res) => {
-  if (!req.session.user) {
-    return res.status(401).json({ success: false, message: 'Требуется авторизация.' });
-  }
-  const order = orders.find(o => o.id === Number(req.params.id) && o.login === req.session.user.login);
-  if (!order) return res.status(404).json({ success: false, message: 'Заказ не найден.' });
-  if (order.status !== 'Новый') return res.status(400).json({ success: false, message: 'Заказ уже выполнен.' });
-
-  order.status = 'Выполнен';
-  res.json({ success: true, message: `Заказ №${order.number} отмечен как выполненный.`, order });
 });
 
 // Удалять можно только новые заказы
@@ -269,7 +286,7 @@ app.post('/api/orders/:id/delete', (req, res) => {
   if (index === -1) return res.status(404).json({ success: false, message: 'Заказ не найден.' });
 
   const order = orders[index];
-  if (order.status !== 'Новый') {
+  if (order.status !== ORDER_STATUS.new) {
     return res.status(400).json({ success: false, message: 'Удалить можно только новый заказ.' });
   }
 
@@ -280,6 +297,175 @@ app.post('/api/orders/:id/delete', (req, res) => {
   });
   orders.splice(index, 1);
   res.json({ success: true, message: `Заказ №${order.number} удалён.` });
+});
+
+// ================= Админ-панель =================
+// Проверка роли: все админские запросы проходят через эту функцию
+function requireAdmin(req, res, next) {
+  if (!req.session.user) {
+    return res.status(401).json({ success: false, message: 'Требуется авторизация.' });
+  }
+  if (req.session.user.role !== 'admin') {
+    return res.status(403).json({ success: false, message: 'Доступ запрещён: нужны права администратора.' });
+  }
+  next();
+}
+
+// ---------- Заказы ----------
+app.get('/api/admin/orders', requireAdmin, (req, res) => {
+  const status = ORDER_STATUS[req.query.status] || null;     // new / confirmed / cancelled
+  const list = orders
+    .filter(o => !status || o.status === status)
+    .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt) || b.id - a.id);
+  res.json({ success: true, orders: list });
+});
+
+app.post('/api/admin/orders/:id/confirm', requireAdmin, (req, res) => {
+  const order = orders.find(o => o.id === Number(req.params.id));
+  if (!order) return res.status(404).json({ success: false, message: 'Заказ не найден.' });
+  if (order.status !== ORDER_STATUS.new) {
+    return res.status(400).json({ success: false, message: 'Подтвердить можно только новый заказ.' });
+  }
+  order.status = ORDER_STATUS.confirmed;
+  order.confirmedAt = new Date().toISOString();
+  res.json({ success: true, message: `Заказ №${order.number} подтверждён.`, order });
+});
+
+app.post('/api/admin/orders/:id/cancel', requireAdmin, (req, res) => {
+  const reason = String((req.body || {}).reason || '').trim();
+  const order = orders.find(o => o.id === Number(req.params.id));
+  if (!order) return res.status(404).json({ success: false, message: 'Заказ не найден.' });
+  if (order.status === ORDER_STATUS.cancelled) {
+    return res.status(400).json({ success: false, message: 'Заказ уже отменён.' });
+  }
+  if (!reason) return res.status(400).json({ success: false, message: 'Укажите причину отказа.' });
+
+  order.status = ORDER_STATUS.cancelled;
+  order.cancelReason = reason;                               // причина видна пользователю
+  order.cancelledAt = new Date().toISOString();
+  // Отменённый заказ возвращает товары на склад
+  order.items.forEach(item => {
+    const product = productsDB.find(p => p.id === item.id);
+    if (product) product.stock += item.quantity;
+  });
+  res.json({ success: true, message: `Заказ №${order.number} отменён.`, order });
+});
+
+// ---------- Товары ----------
+app.get('/api/admin/products', requireAdmin, (req, res) => {
+  res.json({ success: true, products: productsDB.map(serializeProduct), categories: categoriesDB });
+});
+
+function readProductBody(body = {}) {
+  return {
+    name: String(body.name || '').trim(),
+    category: String(body.category || '').trim(),
+    price: Number(body.price),
+    stock: Number(body.stock),
+    year: Number(body.year) || null,
+    country: String(body.country || '').trim(),
+    model: String(body.model || '').trim(),
+    cls: String(body.cls || '').trim()
+  };
+}
+
+// Возвращает текст ошибки или null, если всё в порядке
+function validateProduct(data) {
+  if (!data.name) return 'Укажите название товара.';
+  if (!categoriesDB.find(c => c.code === data.category)) return 'Выберите существующую категорию.';
+  if (!Number.isFinite(data.price) || data.price <= 0) return 'Цена должна быть положительным числом.';
+  if (!Number.isInteger(data.stock) || data.stock < 0) return 'Количество должно быть целым неотрицательным числом.';
+  if (!PRODUCT_COLORS.includes(data.cls)) return 'Выберите цвет флакона.';
+  return null;
+}
+
+// Публикация нового товара
+app.post('/api/admin/products', requireAdmin, (req, res) => {
+  const data = readProductBody(req.body);
+  const error = validateProduct(data);
+  if (error) return res.status(400).json({ success: false, message: error });
+
+  productSequence += 1;
+  const product = {
+    id: productSequence,
+    name: data.name,
+    category: data.category,
+    price: data.price,
+    cls: data.cls,
+    stock: data.stock,
+    addedDate: new Date().toISOString(),
+    year: data.year || new Date().getFullYear(),
+    country: data.country || '—',
+    model: data.model || '—'
+  };
+  productsDB.push(product);
+  res.json({ success: true, message: `Товар «${product.name}» опубликован.`, product: serializeProduct(product) });
+});
+
+// Редактирование товара
+app.post('/api/admin/products/:id', requireAdmin, (req, res) => {
+  const product = productsDB.find(p => p.id === Number(req.params.id));
+  if (!product) return res.status(404).json({ success: false, message: 'Товар не найден.' });
+
+  const data = readProductBody(req.body);
+  const error = validateProduct(data);
+  if (error) return res.status(400).json({ success: false, message: error });
+
+  product.name = data.name;
+  product.category = data.category;
+  product.price = data.price;
+  product.stock = data.stock;
+  product.cls = data.cls;
+  product.year = data.year || product.year;
+  product.country = data.country || product.country;
+  product.model = data.model || product.model;
+  res.json({ success: true, message: `Товар «${product.name}» сохранён.`, product: serializeProduct(product) });
+});
+
+// Удаление товара
+app.post('/api/admin/products/:id/delete', requireAdmin, (req, res) => {
+  const index = productsDB.findIndex(p => p.id === Number(req.params.id));
+  if (index === -1) return res.status(404).json({ success: false, message: 'Товар не найден.' });
+
+  const [product] = productsDB.splice(index, 1);
+  res.json({ success: true, message: `Товар «${product.name}» удалён.` });
+});
+
+// ---------- Категории ----------
+app.get('/api/admin/categories', requireAdmin, (req, res) => {
+  const list = categoriesDB.map(c => ({
+    ...c,
+    productsCount: productsDB.filter(p => p.category === c.code).length
+  }));
+  res.json({ success: true, categories: list });
+});
+
+app.post('/api/admin/categories', requireAdmin, (req, res) => {
+  const name = String((req.body || {}).name || '').trim();
+  if (!name) return res.status(400).json({ success: false, message: 'Укажите название категории.' });
+  if (categoriesDB.find(c => c.name.toLowerCase() === name.toLowerCase())) {
+    return res.status(400).json({ success: false, message: 'Такая категория уже существует.' });
+  }
+  categorySequence += 1;
+  const category = { id: categorySequence, code: 'cat' + categorySequence, name };
+  categoriesDB.push(category);
+  res.json({ success: true, message: `Категория «${name}» добавлена.`, category });
+});
+
+app.post('/api/admin/categories/:id/delete', requireAdmin, (req, res) => {
+  const index = categoriesDB.findIndex(c => c.id === Number(req.params.id));
+  if (index === -1) return res.status(404).json({ success: false, message: 'Категория не найдена.' });
+
+  const category = categoriesDB[index];
+  const count = productsDB.filter(p => p.category === category.code).length;
+  if (count > 0) {
+    return res.status(400).json({
+      success: false,
+      message: `Нельзя удалить категорию «${category.name}»: в ней ${count} товар(ов).`
+    });
+  }
+  categoriesDB.splice(index, 1);
+  res.json({ success: true, message: `Категория «${category.name}» удалена.` });
 });
 
 app.listen(PORT, () => console.log(`Сервер запущен: http://localhost:${PORT}`));
