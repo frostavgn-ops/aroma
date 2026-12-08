@@ -8,7 +8,7 @@
 
       <div class="product-info">
         <h1><%= product.name %></h1>
-        <p class="kind"><%= product.category === 'men' ? 'Мужской аромат' : 'Женский аромат' %></p>
+        <p class="kind"><%= product.categoryName %></p>
         <p class="product-price"><%= product.price.toLocaleString('ru-RU') %> руб.</p>
         <p class="product-stock">В наличии: <%= product.stock %> шт.</p>
 

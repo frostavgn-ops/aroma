@@ -13,6 +13,19 @@ document.addEventListener('DOMContentLoaded', function () {
     });
   }
 
+  // Защита от вставки HTML в текст (названия товаров, причины отказа и т.д.)
+  function esc(value) {
+    return String(value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function formatDate(iso) {
+    return new Date(iso).toLocaleString('ru-RU', {
+      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
+    });
+  }
+
   // Счётчик товаров в шапке
   function updateCartBadge(count) {
     const badge = document.getElementById('cartBadge');
@@ -28,7 +41,7 @@ document.addEventListener('DOMContentLoaded', function () {
     setTimeout(function () { t.remove(); }, 2500);
   }
 
-  // ---------- 1. Модальные окна ----------
+  // ---------- 1. Модальные окна (вход и регистрация) ----------
   const loginModal = document.getElementById('loginModal');
   const registerModal = document.getElementById('registerModal');
   function openModal(m) { m.style.display = 'flex'; }
@@ -70,6 +83,7 @@ document.addEventListener('DOMContentLoaded', function () {
   if (catalogCards) {
     const sortSelect = document.getElementById('sortProducts');
     const emptyNote = document.getElementById('catalogEmpty');
+    const categoryFilters = document.getElementById('categoryFilters');
     let allProducts = [];      // товары в наличии, пришедшие с сервера
     let category = 'all';
 
@@ -77,8 +91,8 @@ document.addEventListener('DOMContentLoaded', function () {
       return '' +
         '<a href="/product/' + p.id + '" class="card">' +
           '<div class="photo ' + p.cls + '"><svg><use href="#bottle"/></svg></div>' +
-          '<h4>' + p.name + '</h4>' +
-          '<div class="kind">' + (p.category === 'men' ? 'Мужской аромат' : 'Женский аромат') + '</div>' +
+          '<h4>' + esc(p.name) + '</h4>' +
+          '<div class="kind">' + esc(p.categoryName) + '</div>' +
           '<div class="price">' + p.price.toLocaleString('ru-RU') + ' руб.</div>' +
         '</a>';
     }
@@ -94,7 +108,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
       // Сортировка
       const sortBy = sortSelect.value;
-      if (sortBy === 'newest')     list.sort(function (a, b) { return new Date(b.addedDate) - new Date(a.addedDate); });
+      if (sortBy === 'newest')     list.sort(function (a, b) { return new Date(b.addedDate) - new Date(a.addedDate) || b.id - a.id; });
       if (sortBy === 'price_asc')  list.sort(function (a, b) { return a.price - b.price; });
       if (sortBy === 'price_desc') list.sort(function (a, b) { return b.price - a.price; });
       if (sortBy === 'year')       list.sort(function (a, b) { return b.year - a.year; });
@@ -104,17 +118,29 @@ document.addEventListener('DOMContentLoaded', function () {
       emptyNote.hidden = list.length > 0;
     }
 
-    fetch('/api/products')
-      .then(function (r) { return r.json(); })
-      .then(function (data) { allProducts = data; renderProducts(); });
-
-    document.querySelectorAll('[data-filter]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        category = b.dataset.filter;
-        document.querySelectorAll('[data-filter]').forEach(function (x) { x.classList.remove('on'); });
-        b.classList.add('on');
-        renderProducts();
+    // Товары и категории загружаются с сервера; кнопки категорий строятся из списка
+    Promise.all([
+      fetch('/api/products').then(function (r) { return r.json(); }),
+      fetch('/api/categories').then(function (r) { return r.json(); })
+    ]).then(function (result) {
+      allProducts = result[0];
+      result[1].forEach(function (c) {
+        const btn = document.createElement('button');
+        btn.className = 'btn';
+        btn.dataset.filter = c.code;
+        btn.textContent = c.name;
+        categoryFilters.appendChild(btn);
       });
+      renderProducts();
+    });
+
+    categoryFilters.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-filter]');
+      if (!btn) return;
+      category = btn.dataset.filter;
+      categoryFilters.querySelectorAll('[data-filter]').forEach(function (x) { x.classList.remove('on'); });
+      btn.classList.add('on');
+      renderProducts();
     });
     sortSelect.addEventListener('change', renderProducts);
     document.getElementById('applyPrice').addEventListener('click', renderProducts);
@@ -214,7 +240,7 @@ document.addEventListener('DOMContentLoaded', function () {
   const logoutBtn = document.getElementById('logoutBtn');
   if (logoutBtn) {
     logoutBtn.addEventListener('click', function () {
-      apiRequest('/api/logout', {}).then(function () { location.reload(); });
+      apiRequest('/api/logout', {}).then(function () { location.href = '/'; });
     });
   }
 
@@ -244,7 +270,7 @@ document.addEventListener('DOMContentLoaded', function () {
       '<div class="cart-item" data-id="' + item.id + '">' +
         '<div class="cart-photo ' + item.cls + '"><svg><use href="#bottle"/></svg></div>' +
         '<div class="cart-item-info">' +
-          '<h3>' + item.name + '</h3>' +
+          '<h3>' + esc(item.name) + '</h3>' +
           '<p class="cart-item-price">' + item.price + ' руб.</p>' +
           '<p class="cart-item-stock">В наличии: ' + item.stock + ' шт.</p>' +
           '<button type="button" class="cart-remove" data-action="remove">Удалить</button>' +
@@ -335,35 +361,35 @@ document.addEventListener('DOMContentLoaded', function () {
     // Начальная загрузка корзины
     apiRequest('/api/cart').then(function (r) { renderCart(r.data.cart); });
   }
-  
+
   // ---------- 7. Личный кабинет ----------
   const accountPage = document.getElementById('accountPage');
 
-  function formatOrderDate(iso) {
-    return new Date(iso).toLocaleString('ru-RU', {
-      day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit'
-    });
-  }
+  const STATUS_CLASS = { 'Новый': 'status-new', 'Подтвержден': 'status-confirmed', 'Отменен': 'status-cancelled' };
 
   function renderOrderCard(order) {
     const itemsCount = order.items.reduce(function (sum, i) { return sum + i.quantity; }, 0);
     const itemsList = order.items.map(function (i) {
-      return '<li><span>' + i.name + '</span><span>' + i.quantity + ' шт.</span></li>';
+      return '<li><span>' + esc(i.name) + '</span><span>' + i.quantity + ' шт.</span></li>';
     }).join('');
     const isNew = order.status === 'Новый';
+    // Причина отказа, указанная администратором, видна пользователю
+    const reason = (order.status === 'Отменен' && order.cancelReason)
+      ? '<p class="order-reason">Причина отказа: ' + esc(order.cancelReason) + '</p>'
+      : '';
     const actions = isNew
-      ? '<button type="button" class="btn btn-small" data-action="complete">Подтвердить получение</button>' +
-        '<button type="button" class="btn btn-small btn-danger" data-action="delete">Удалить заказ</button>'
-      : '<span class="order-done-note">Заказ получен</span>';
+      ? '<button type="button" class="btn btn-small btn-danger" data-action="delete">Удалить заказ</button>'
+      : '';
 
     return '' +
       '<article class="order-card" data-id="' + order.id + '">' +
         '<div class="order-head">' +
-          '<div><h3>Заказ №' + order.number + '</h3><span class="order-date">' + formatOrderDate(order.createdAt) + '</span></div>' +
-          '<span class="order-status ' + (isNew ? 'status-new' : 'status-done') + '">' + order.status + '</span>' +
+          '<div><h3>Заказ №' + order.number + '</h3><span class="order-date">' + formatDate(order.createdAt) + '</span></div>' +
+          '<span class="order-status ' + STATUS_CLASS[order.status] + '">' + order.status + '</span>' +
         '</div>' +
         '<p class="order-count">Количество товаров: <strong>' + itemsCount + '</strong></p>' +
         '<ul class="order-items">' + itemsList + '</ul>' +
+        reason +
         '<div class="order-foot">' +
           '<span class="order-total">' + order.total + ' руб.</span>' +
           '<div class="order-actions">' + actions + '</div>' +
@@ -371,13 +397,13 @@ document.addEventListener('DOMContentLoaded', function () {
       '</article>';
   }
 
-  function loadOrders() {
+  function loadMyOrders() {
     return apiRequest('/api/orders').then(function (r) {
       if (!r.ok) return;
-      const orders = r.data.orders || [];
-      document.getElementById('profileOrdersCount').textContent = orders.length;
-      document.getElementById('ordersList').innerHTML = orders.map(renderOrderCard).join('');
-      document.getElementById('ordersEmpty').hidden = orders.length > 0;
+      const list = r.data.orders || [];
+      document.getElementById('profileOrdersCount').textContent = list.length;
+      document.getElementById('ordersList').innerHTML = list.map(renderOrderCard).join('');
+      document.getElementById('ordersEmpty').hidden = list.length > 0;
     });
   }
 
@@ -389,23 +415,268 @@ document.addEventListener('DOMContentLoaded', function () {
       el.hidden = false;
     }
 
-    // Кнопки «Подтвердить получение» и «Удалить заказ»
+    // Кнопка «Удалить заказ» (только для новых заказов)
     document.getElementById('ordersList').addEventListener('click', function (e) {
       const btn = e.target.closest('[data-action]');
       if (!btn) return;
       const orderId = Number(btn.closest('.order-card').dataset.id);
-      const url = '/api/orders/' + orderId + '/' + (btn.dataset.action === 'delete' ? 'delete' : 'complete');
 
       btn.disabled = true;
-      apiRequest(url, {}).then(function (r) {
+      apiRequest('/api/orders/' + orderId + '/delete', {}).then(function (r) {
         if (r.data.message) showAccountMessage(r.data.message, r.ok ? 'success' : 'error');
-        loadOrders();                                   // список обновляется без перезагрузки
+        loadMyOrders();                                 // список обновляется без перезагрузки
       }).catch(function () {
         btn.disabled = false;
         showAccountMessage('Не удалось выполнить действие. Попробуйте ещё раз.', 'error');
       });
     });
 
-    loadOrders();
+    loadMyOrders();
+  }
+
+  // ---------- 8. Админ-панель ----------
+  const adminContent = document.getElementById('adminContent');
+  if (adminContent) {
+    const adminMessage = document.getElementById('adminMessage');
+    const ordersBody = document.getElementById('ordersBody');
+    const ordersEmpty = document.getElementById('ordersEmpty');
+    const productsBody = document.getElementById('productsBody');
+    const categoriesBody = document.getElementById('categoriesBody');
+    const productModal = document.getElementById('productModal');
+    const cancelModal = document.getElementById('cancelModal');
+    let currentStatus = 'new';
+    let categories = [];
+    let products = [];
+    let editingProductId = null;
+    let cancelOrderId = null;
+
+    function showAdminMessage(text, type) {
+      if (!text) return;
+      adminMessage.textContent = text;
+      adminMessage.className = 'cart-message cart-message-' + (type || 'success');
+      adminMessage.hidden = false;
+    }
+
+    // Закрытие окон товара и отмены заказа
+    document.querySelectorAll('.modal-close').forEach(function (b) {
+      b.addEventListener('click', function () {
+        document.getElementById(b.dataset.close).style.display = 'none';
+      });
+    });
+
+    // ----- вкладки -----
+    document.querySelectorAll('.admin-tab').forEach(function (tab) {
+      tab.addEventListener('click', function () {
+        document.querySelectorAll('.admin-tab').forEach(function (t) { t.classList.remove('active'); });
+        tab.classList.add('active');
+        ['orders', 'products', 'categories'].forEach(function (name) {
+          document.getElementById('tab-' + name).hidden = (name !== tab.dataset.tab);
+        });
+        if (tab.dataset.tab === 'orders') loadAdminOrders(); else loadAdminCatalog();
+      });
+    });
+
+    // ----- заказы -----
+    function renderAdminOrders(list) {
+      ordersEmpty.hidden = list.length > 0;
+      ordersBody.innerHTML = list.map(function (order) {
+        const itemsCount = order.items.reduce(function (sum, i) { return sum + i.quantity; }, 0);
+        const reason = (order.status === 'Отменен' && order.cancelReason)
+          ? '<div class="table-reason">Причина отказа: ' + esc(order.cancelReason) + '</div>'
+          : '';
+        const actions = order.status === 'Новый'
+          ? '<button type="button" class="btn btn-small btn-fill" data-action="confirm" data-id="' + order.id + '">Подтвердить</button> ' +
+            '<button type="button" class="btn btn-small btn-danger" data-action="cancel" data-id="' + order.id + '" data-number="' + order.number + '">Отменить</button>'
+          : '';
+        return '' +
+          '<tr>' +
+            '<td>' + formatDate(order.createdAt) + '</td>' +
+            '<td><strong>' + esc(order.customer) + '</strong><div class="cell-muted">' + esc(order.login) + '</div>' + reason + '</td>' +
+            '<td>' + itemsCount + ' шт.</td>' +
+            '<td>' + order.total + ' руб.</td>' +
+            '<td><span class="order-status ' + STATUS_CLASS[order.status] + '">' + order.status + '</span></td>' +
+            '<td class="cell-actions">' + actions + '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function loadAdminOrders() {
+      apiRequest('/api/admin/orders?status=' + currentStatus).then(function (r) {
+        if (!r.ok) { showAdminMessage(r.data.message || 'Не удалось загрузить заказы.', 'error'); return; }
+        renderAdminOrders(r.data.orders || []);
+      });
+    }
+
+    // фильтр по статусу
+    document.getElementById('orderFilters').addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-status]');
+      if (!btn) return;
+      currentStatus = btn.dataset.status;
+      document.querySelectorAll('#orderFilters .filter-btn').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      loadAdminOrders();
+    });
+
+    // подтвердить / отменить
+    ordersBody.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+
+      if (btn.dataset.action === 'confirm') {
+        apiRequest('/api/admin/orders/' + id + '/confirm', {}).then(function (r) {
+          showAdminMessage(r.data.message, r.ok ? 'success' : 'error');
+          loadAdminOrders();
+        });
+      } else {
+        cancelOrderId = id;
+        document.getElementById('cancelOrderNumber').textContent = '№' + btn.dataset.number;
+        document.getElementById('cancelReason').value = '';
+        document.getElementById('cancelError').textContent = '';
+        cancelModal.style.display = 'flex';
+      }
+    });
+
+    document.getElementById('cancelForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const reason = document.getElementById('cancelReason').value.trim();
+      if (!reason) {
+        document.getElementById('cancelError').textContent = 'Укажите причину отказа.';
+        return;
+      }
+      apiRequest('/api/admin/orders/' + cancelOrderId + '/cancel', { reason: reason }).then(function (r) {
+        if (!r.ok) { document.getElementById('cancelError').textContent = r.data.message; return; }
+        cancelModal.style.display = 'none';
+        showAdminMessage(r.data.message, 'success');
+        loadAdminOrders();
+      });
+    });
+
+    // ----- товары и категории -----
+    function categoryName(code) {
+      const c = categories.find(function (item) { return item.code === code; });
+      return c ? c.name : '—';
+    }
+
+    function renderAdminProducts() {
+      productsBody.innerHTML = products.map(function (p) {
+        return '' +
+          '<tr>' +
+            '<td><span class="swatch ' + p.cls + '"></span> <strong>' + esc(p.name) + '</strong></td>' +
+            '<td>' + esc(categoryName(p.category)) + '</td>' +
+            '<td>' + p.price + ' руб.</td>' +
+            '<td>' + p.stock + ' шт.</td>' +
+            '<td class="cell-actions">' +
+              '<button type="button" class="btn btn-small" data-action="edit" data-id="' + p.id + '">Редактировать</button> ' +
+              '<button type="button" class="btn btn-small btn-danger" data-action="delete" data-id="' + p.id + '">Удалить</button>' +
+            '</td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function renderAdminCategories(list) {
+      categoriesBody.innerHTML = list.map(function (c) {
+        return '' +
+          '<tr>' +
+            '<td><strong>' + esc(c.name) + '</strong></td>' +
+            '<td>' + c.productsCount + '</td>' +
+            '<td class="cell-actions"><button type="button" class="btn btn-small btn-danger" data-id="' + c.id + '">Удалить</button></td>' +
+          '</tr>';
+      }).join('');
+    }
+
+    function loadAdminCatalog() {
+      return Promise.all([apiRequest('/api/admin/products'), apiRequest('/api/admin/categories')]).then(function (res) {
+        if (!res[0].ok) { showAdminMessage(res[0].data.message, 'error'); return; }
+        products = res[0].data.products;
+        categories = res[0].data.categories;
+        renderAdminProducts();
+        renderAdminCategories(res[1].data.categories || []);
+      });
+    }
+
+    function openProductModal(product) {
+      editingProductId = product ? product.id : null;
+      document.getElementById('productModalTitle').textContent = product ? 'Редактирование товара' : 'Новый товар';
+      document.getElementById('productName').value = product ? product.name : '';
+      document.getElementById('productPrice').value = product ? product.price : '';
+      document.getElementById('productStock').value = product ? product.stock : '';
+      document.getElementById('productYear').value = product ? product.year : '';
+      document.getElementById('productCountry').value = product ? product.country : '';
+      document.getElementById('productModel').value = product ? product.model : '';
+      document.getElementById('productColor').value = product ? product.cls : 'c1';
+      document.getElementById('productError').textContent = '';
+
+      const select = document.getElementById('productCategory');
+      select.innerHTML = categories.map(function (c) {
+        return '<option value="' + esc(c.code) + '">' + esc(c.name) + '</option>';
+      }).join('');
+      if (product) select.value = product.category;
+      productModal.style.display = 'flex';
+    }
+
+    document.getElementById('addProductBtn').addEventListener('click', function () { openProductModal(null); });
+
+    document.getElementById('productForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById('productName').value.trim(),
+        category: document.getElementById('productCategory').value,
+        price: Number(document.getElementById('productPrice').value),
+        stock: Number(document.getElementById('productStock').value),
+        year: Number(document.getElementById('productYear').value) || null,
+        country: document.getElementById('productCountry').value.trim(),
+        model: document.getElementById('productModel').value.trim(),
+        cls: document.getElementById('productColor').value
+      };
+      const url = editingProductId ? '/api/admin/products/' + editingProductId : '/api/admin/products';
+
+      apiRequest(url, payload).then(function (r) {
+        if (!r.ok) { document.getElementById('productError').textContent = r.data.message; return; }
+        productModal.style.display = 'none';
+        showAdminMessage(r.data.message, 'success');
+        loadAdminCatalog();
+      });
+    });
+
+    productsBody.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-action]');
+      if (!btn) return;
+      const id = Number(btn.dataset.id);
+      if (btn.dataset.action === 'edit') {
+        const product = products.find(function (p) { return p.id === id; });
+        if (product) openProductModal(product);
+      } else {
+        apiRequest('/api/admin/products/' + id + '/delete', {}).then(function (r) {
+          showAdminMessage(r.data.message, r.ok ? 'success' : 'error');
+          if (r.ok) loadAdminCatalog();
+        });
+      }
+    });
+
+    document.getElementById('categoryForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      const name = document.getElementById('categoryName').value.trim();
+      if (!name) return;
+      apiRequest('/api/admin/categories', { name: name }).then(function (r) {
+        showAdminMessage(r.data.message, r.ok ? 'success' : 'error');
+        if (r.ok) {
+          document.getElementById('categoryName').value = '';
+          loadAdminCatalog();
+        }
+      });
+    });
+
+    categoriesBody.addEventListener('click', function (e) {
+      const btn = e.target.closest('[data-id]');
+      if (!btn) return;
+      apiRequest('/api/admin/categories/' + btn.dataset.id + '/delete', {}).then(function (r) {
+        showAdminMessage(r.data.message, r.ok ? 'success' : 'error');
+        if (r.ok) loadAdminCatalog();
+      });
+    });
+
+    loadAdminOrders();
+    loadAdminCatalog();
   }
 });

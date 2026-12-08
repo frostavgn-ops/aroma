@@ -6,9 +6,10 @@
     <!-- Фильтры и сортировка -->
     <div class="filters">
       <strong>Категория:</strong>
-      <button class="btn on" data-filter="all">Все</button>
-      <button class="btn" data-filter="men">Мужские</button>
-      <button class="btn" data-filter="women">Женские</button>
+      <!-- Кнопки категорий добавляются скриптом app.js из списка категорий -->
+      <span class="category-filters" id="categoryFilters">
+        <button class="btn on" data-filter="all">Все</button>
+      </span>
 
       <div class="price-box">
         Цена: от <input type="number" id="priceFrom" placeholder="0">
