@@ -1,0 +1,129 @@
+<%- include('partials/top', { title: 'Админ-панель — AROMA', active: '' }) %>
+
+  <main id="adminPage">
+    <h1 class="page-title">Админ-панель</h1>
+
+    <% if (!user || user.role !== 'admin') { %>
+      <!-- Доступ только для администратора -->
+      <div class="account-guest">
+        <p>Доступ к админ-панели есть только у администратора.</p>
+        <% if (!user) { %>
+          <button type="button" class="btn btn-fill open-login-btn">Войти</button>
+        <% } %>
+      </div>
+    <% } else { %>
+      <div id="adminContent">
+        <div class="cart-message" id="adminMessage" hidden></div>
+
+        <div class="admin-tabs">
+          <button type="button" class="admin-tab active" data-tab="orders">Заказы</button>
+          <button type="button" class="admin-tab" data-tab="products">Товары</button>
+          <button type="button" class="admin-tab" data-tab="categories">Категории</button>
+        </div>
+
+        <!-- Заказы -->
+        <section class="admin-section" id="tab-orders">
+          <div class="admin-filters" id="orderFilters">
+            <button type="button" class="filter-btn active" data-status="new">Новые</button>
+            <button type="button" class="filter-btn" data-status="confirmed">Подтвержденные</button>
+            <button type="button" class="filter-btn" data-status="cancelled">Отмененные</button>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Дата и время</th>
+                  <th>Заказчик</th>
+                  <th>Товаров</th>
+                  <th>Сумма</th>
+                  <th>Статус</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="ordersBody"></tbody>
+            </table>
+          </div>
+          <div class="admin-empty" id="ordersEmpty" hidden>Заказов с таким статусом нет.</div>
+        </section>
+
+        <!-- Товары -->
+        <section class="admin-section" id="tab-products" hidden>
+          <div class="admin-toolbar">
+            <button type="button" class="btn btn-fill" id="addProductBtn">Добавить товар</button>
+          </div>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr><th>Название</th><th>Категория</th><th>Цена</th><th>Остаток</th><th></th></tr>
+              </thead>
+              <tbody id="productsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Категории -->
+        <section class="admin-section" id="tab-categories" hidden>
+          <form class="admin-toolbar" id="categoryForm" novalidate>
+            <input type="text" id="categoryName" placeholder="Название новой категории">
+            <button type="submit" class="btn btn-fill">Добавить категорию</button>
+          </form>
+          <div class="admin-table-wrap">
+            <table class="admin-table">
+              <thead>
+                <tr><th>Категория</th><th>Товаров</th><th></th></tr>
+              </thead>
+              <tbody id="categoriesBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <!-- Окно: товар (добавление и редактирование) -->
+      <div id="productModal" class="modal">
+        <div class="modal-content wide">
+          <button type="button" class="modal-close" data-close="productModal">&times;</button>
+          <h3 id="productModalTitle">Новый товар</h3>
+          <form id="productForm" novalidate>
+            <div class="form-group"><label>Название</label><input type="text" id="productName"></div>
+            <div class="form-group"><label>Категория</label><select id="productCategory"></select></div>
+            <div class="form-group"><label>Цена, руб.</label><input type="number" id="productPrice" min="1"></div>
+            <div class="form-group"><label>Количество на складе</label><input type="number" id="productStock" min="0"></div>
+            <div class="form-group"><label>Год выпуска</label><input type="number" id="productYear"></div>
+            <div class="form-group"><label>Страна-производитель</label><input type="text" id="productCountry"></div>
+            <div class="form-group"><label>Модель</label><input type="text" id="productModel"></div>
+            <div class="form-group">
+              <label>Цвет флакона</label>
+              <select id="productColor">
+                <option value="c1">Синий</option>
+                <option value="c2">Розовый</option>
+                <option value="c3">Коричневый</option>
+                <option value="c4">Сиреневый</option>
+                <option value="c5">Бирюзовый</option>
+                <option value="c6">Оранжевый</option>
+              </select>
+            </div>
+            <div class="error-msg" id="productError"></div>
+            <button type="submit" class="btn btn-fill" style="width:100%">Сохранить</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Окно: причина отказа -->
+      <div id="cancelModal" class="modal">
+        <div class="modal-content">
+          <button type="button" class="modal-close" data-close="cancelModal">&times;</button>
+          <h3>Отмена заказа <span id="cancelOrderNumber"></span></h3>
+          <form id="cancelForm" novalidate>
+            <div class="form-group">
+              <label>Причина отказа</label>
+              <textarea id="cancelReason" rows="4" placeholder="Например: товар закончился на складе"></textarea>
+            </div>
+            <div class="error-msg" id="cancelError"></div>
+            <button type="submit" class="btn btn-fill btn-danger-fill" style="width:100%">Отменить заказ</button>
+          </form>
+        </div>
+      </div>
+    <% } %>
+  </main>
+
+<%- include('partials/bottom') %>
